@@ -6,6 +6,62 @@ function escapeHtml(str) {
         .replace(/"/g, '&quot;');
 }
 
+export function renderAdminLoginPage(settings) {
+    const storeName = escapeHtml(settings.store_name || '來點後台');
+    return `<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>${storeName} - 後台登入</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Microsoft JhengHei", sans-serif; }
+        body { background: #0f172a; color: #0f172a; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1.5rem; }
+        .login-card { background: #fff; width: 100%; max-width: 400px; border-radius: 20px; padding: 2rem; box-shadow: 0 20px 50px rgba(0,0,0,0.3); }
+        h2 { font-size: 1.4rem; margin-bottom: 0.4rem; }
+        p { font-size: 0.9rem; color: #64748b; margin-bottom: 1.5rem; }
+        input { width: 100%; padding: 0.8rem 1rem; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 1rem; margin-bottom: 1rem; }
+        button { width: 100%; padding: 0.85rem; border: none; border-radius: 10px; background: #06C755; color: #fff; font-size: 1rem; font-weight: 800; cursor: pointer; }
+        .err { color: #ef4444; font-size: 0.88rem; margin-bottom: 0.8rem; display: none; }
+    </style>
+</head>
+<body>
+    <div class="login-card">
+        <h2>🔐 ${storeName}</h2>
+        <p>請輸入管理員密碼以進入接單與設定後台</p>
+        <form id="login-form">
+            <input id="admin-pwd" type="password" placeholder="請輸入後台密碼" required autofocus>
+            <div id="login-err" class="err"></div>
+            <button type="submit">登入後台</button>
+        </form>
+        <div style="text-align:center; margin-top:1.25rem;">
+            <a href="/" style="font-size:0.85rem; color:#64748b; text-decoration:none;">← 返回顧客點餐頁</a>
+        </div>
+    </div>
+    <script>
+        document.getElementById('login-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const errEl = document.getElementById('login-err');
+            errEl.style.display = 'none';
+            const password = document.getElementById('admin-pwd').value;
+            const res = await fetch('/api/admin/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ password })
+            });
+            const data = await res.json();
+            if (!data.ok) {
+                errEl.textContent = data.error || '密碼錯誤';
+                errEl.style.display = 'block';
+                return;
+            }
+            location.reload();
+        });
+    </script>
+</body>
+</html>`;
+}
+
 export function renderAdminPage(settings) {
     const storeName = escapeHtml(settings.store_name || '來點後台');
     const announcement = escapeHtml(settings.announcement || '');
@@ -59,9 +115,11 @@ export function renderAdminPage(settings) {
             <strong style="font-size:1.15rem;">${storeName}｜接單後台</strong>
             <span style="font-size:0.8rem; opacity:0.75; margin-left:0.5rem;">Cloudflare Workers + D1</span>
         </div>
-        <div style="display:flex; gap:0.5rem; align-items:center;">
+        <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+            <button id="sound-btn" class="btn btn-outline" onclick="unlockSound()">🔔 啟用提示音</button>
             <button id="usb-btn" class="btn btn-outline" onclick="toggleUSB()">🔌 平板 USB：未連接</button>
             <a href="/" class="btn btn-green" style="text-decoration:none;">查看點餐頁</a>
+            <button class="btn btn-red" onclick="logoutAdmin()">登出</button>
         </div>
     </header>
 
@@ -262,6 +320,11 @@ export function renderAdminPage(settings) {
                         <input id="set-checkin-radius" type="number" value="${checkinRadius}">
                     </div>
                 </div>
+                <hr style="margin:1.25rem 0; border:none; border-top:1px solid #e2e8f0;">
+                <div class="field">
+                    <label>修改管理員登入密碼（不修改請留空）</label>
+                    <input id="set-admin-pwd" type="password" placeholder="輸入新密碼後儲存">
+                </div>
                 <button class="btn btn-green" onclick="saveSettings()">儲存設定</button>
             </div>
         </div>
@@ -286,6 +349,17 @@ export function renderAdminPage(settings) {
             if (name === 'history') loadHistory();
             if (name === 'lottery') loadLotteryAdmin();
             if (name === 'attendance') loadAttendanceAdmin();
+        }
+
+        function unlockSound() {
+            playBeep();
+            const btn = document.getElementById('sound-btn');
+            if (btn) btn.textContent = '🔔 提示音已啟用';
+        }
+
+        async function logoutAdmin() {
+            await fetch('/api/admin/logout', { method: 'POST' });
+            location.reload();
         }
 
         function playBeep() {
@@ -732,12 +806,17 @@ export function renderAdminPage(settings) {
             if (tokenVal && tokenVal !== '******') {
                 payload.line_channel_token = tokenVal;
             }
+            const newPwd = document.getElementById('set-admin-pwd').value.trim();
+            if (newPwd) {
+                payload.admin_password = newPwd;
+            }
             await fetch('/api/settings', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
             });
-            alert('已儲存至 D1 資料庫！');
+            alert('已儲存至 D1 資料庫！' + (newPwd ? '（密碼已更新，請重新登入）' : ''));
+            if (newPwd) location.reload();
         }
 
         // Android / Chrome WebUSB 列印（自動偵測 OUT Endpoint）

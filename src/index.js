@@ -28,7 +28,8 @@ import {
 import { renderHomePage } from './pages/homePage.js';
 import { renderMenuPage } from './pages/menuPage.js';
 import { renderCartPage } from './pages/cartPage.js';
-import { renderAdminPage } from './pages/adminPage.js';
+import { renderAdminPage, renderAdminLoginPage } from './pages/adminPage.js';
+import { createAdminCookie, clearAdminCookie, verifyAdminRequest } from './auth.js';
 import { renderGroupLobbyPage, renderGroupRoomPage } from './pages/groupPage.js';
 import { renderPointsPage } from './pages/pointsPage.js';
 import { renderCheckinPage } from './pages/checkinPage.js';
@@ -130,6 +131,9 @@ export default {
 
             if (method === 'GET' && path === '/admin') {
                 const settings = await getSettings(env.DB);
+                const adminPwd = env.ADMIN_PASSWORD || settings.admin_password || '123456';
+                const isAuthed = await verifyAdminRequest(request, adminPwd);
+                if (!isAuthed) return html(renderAdminLoginPage(settings));
                 return html(renderAdminPage(settings));
             }
 
@@ -164,19 +168,62 @@ export default {
                 return json({ ok: true, runtime: 'cloudflare-workers', db: 'd1' });
             }
 
-            if (method === 'GET' && path === '/api/settings') {
+            // 管理員登入 / 登出 API
+            if (method === 'POST' && path === '/api/admin/login') {
+                const body = await request.json();
+                const settings = await getSettings(env.DB);
+                const adminPwd = env.ADMIN_PASSWORD || settings.admin_password || '123456';
+                if (String(body.password || '') !== String(adminPwd)) {
+                    return json({ ok: false, error: '密碼錯誤' }, 401);
+                }
+                const cookie = await createAdminCookie(adminPwd, url.protocol === 'https:');
+                return new Response(JSON.stringify({ ok: true }), {
+                    status: 200,
+                    headers: {
+                        'Content-Type': 'application/json; charset=utf-8',
+                        'Set-Cookie': cookie
+                    }
+                });
+            }
+
+            if (method === 'POST' && path === '/api/admin/logout') {
+                return new Response(JSON.stringify({ ok: true }), {
+                    status: 200,
+                    headers: {
+                        'Content-Type': 'application/json; charset=utf-8',
+                        'Set-Cookie': clearAdminCookie()
+                    }
+                });
+            }
+
+            // 權限檢查輔助函式：保護所有後台管理 API
+            const requireAdmin = async () => {
                 const s = await getSettings(env.DB);
-                const safe = { ...s, line_channel_token: s.line_channel_token ? '******' : '' };
+                const adminPwd = env.ADMIN_PASSWORD || s.admin_password || '123456';
+                const ok = await verifyAdminRequest(request, adminPwd);
+                return ok ? null : json({ ok: false, error: '未登入後台或登入已過期' }, 401);
+            };
+
+            if (method === 'GET' && path === '/api/settings') {
+                const deny = await requireAdmin();
+                if (deny) return deny;
+                const s = await getSettings(env.DB);
+                const safe = { ...s, line_channel_token: s.line_channel_token ? '******' : '', admin_password: '******' };
                 return json({ ok: true, settings: safe });
             }
 
             if (method === 'POST' && path === '/api/settings') {
+                const deny = await requireAdmin();
+                if (deny) return deny;
                 const body = await request.json();
                 if (body.line_channel_token === '******' || body.line_channel_token === '') {
                     delete body.line_channel_token;
                 }
+                if (body.admin_password === '******' || body.admin_password === '') {
+                    delete body.admin_password;
+                }
                 const updated = await updateSettings(env.DB, body);
-                const safe = { ...updated, line_channel_token: updated.line_channel_token ? '******' : '' };
+                const safe = { ...updated, line_channel_token: updated.line_channel_token ? '******' : '', admin_password: '******' };
                 return json({ ok: true, settings: safe });
             }
 
@@ -185,6 +232,8 @@ export default {
             }
 
             if (method === 'POST' && path === '/api/menu') {
+                const deny = await requireAdmin();
+                if (deny) return deny;
                 const body = await request.json();
                 if (!body.name || !body.price) {
                     return json({ ok: false, error: '請填寫品項名稱與價格' }, 400);
@@ -195,27 +244,37 @@ export default {
 
             const menuItemMatch = path.match(/^\/api\/menu\/(\d+)$/);
             if (method === 'PUT' && menuItemMatch) {
+                const deny = await requireAdmin();
+                if (deny) return deny;
                 const body = await request.json();
                 await updateMenuItem(env.DB, menuItemMatch[1], body);
                 return json({ ok: true });
             }
             if (method === 'DELETE' && menuItemMatch) {
+                const deny = await requireAdmin();
+                if (deny) return deny;
                 await deleteMenuItem(env.DB, menuItemMatch[1]);
                 return json({ ok: true });
             }
 
             const stockMatch = path.match(/^\/api\/menu\/(\d+)\/stock$/);
             if (method === 'PATCH' && stockMatch) {
+                const deny = await requireAdmin();
+                if (deny) return deny;
                 const body = await request.json();
                 await toggleMenuStock(env.DB, stockMatch[1], body.in_stock);
                 return json({ ok: true });
             }
 
             if (method === 'GET' && path === '/api/orders') {
+                const deny = await requireAdmin();
+                if (deny) return deny;
                 return json({ ok: true, orders: await listOrders(env.DB) });
             }
 
             if (method === 'GET' && path === '/api/orders/history') {
+                const deny = await requireAdmin();
+                if (deny) return deny;
                 const startDate = url.searchParams.get('start') || '';
                 const endDate = url.searchParams.get('end') || '';
                 const status = url.searchParams.get('status') || 'all';
@@ -246,6 +305,8 @@ export default {
 
             const statusMatch = path.match(/^\/api\/orders\/([^/]+)\/status$/);
             if (method === 'PATCH' && statusMatch) {
+                const deny = await requireAdmin();
+                if (deny) return deny;
                 const body = await request.json();
                 await updateOrderStatus(env.DB, statusMatch[1], body.status);
                 if (body.status === 'completed') {
@@ -286,6 +347,8 @@ export default {
 
             const printMatch = path.match(/^\/api\/orders\/([^/]+)\/printed$/);
             if (method === 'POST' && printMatch) {
+                const deny = await requireAdmin();
+                if (deny) return deny;
                 await markOrderPrinted(env.DB, printMatch[1]);
                 return json({ ok: true });
             }
@@ -338,18 +401,24 @@ export default {
             }
 
             if (method === 'GET' && path === '/api/admin/lottery') {
+                const deny = await requireAdmin();
+                if (deny) return deny;
                 const month = url.searchParams.get('month') || '';
                 const data = await getAdminLotteryData(env.DB, month);
                 return json({ ok: true, ...data });
             }
 
             if (method === 'POST' && path === '/api/admin/lottery/draw') {
+                const deny = await requireAdmin();
+                if (deny) return deny;
                 const body = await request.json();
                 const winners = await drawLotteryWinners(env.DB, body);
                 return json({ ok: true, winners });
             }
 
             if (method === 'POST' && path === '/api/admin/lottery/redeem') {
+                const deny = await requireAdmin();
+                if (deny) return deny;
                 const body = await request.json();
                 await redeemLotteryTicket(env.DB, body.serialNumber);
                 return json({ ok: true });
@@ -411,6 +480,8 @@ export default {
             }
 
             if (method === 'GET' && path === '/api/admin/attendance') {
+                const deny = await requireAdmin();
+                if (deny) return deny;
                 const logs = await listAttendance(env.DB);
                 return json({ ok: true, logs });
             }

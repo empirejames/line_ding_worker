@@ -110,6 +110,7 @@ export async function ensureSchema(db) {
         ['shop_lng', '121.4581752'],
         ['delivery_radius', '3000'],
         ['checkin_radius', '200'],
+        ['admin_password', '123456'],
         ['is_open', 'true'],
         ['paper_width', '80']
     ];
