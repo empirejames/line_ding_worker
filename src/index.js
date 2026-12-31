@@ -23,7 +23,13 @@ import {
     drawLotteryWinners,
     redeemLotteryTicket,
     recordAttendance,
-    listAttendance
+    listAttendance,
+    validatePromoCode,
+    listPromoCodes,
+    savePromoCode,
+    deletePromoCode,
+    queryCustomerOrders,
+    markOrderPaid
 } from './db.js';
 import { renderHomePage } from './pages/homePage.js';
 import { renderMenuPage } from './pages/menuPage.js';
@@ -33,6 +39,8 @@ import { createAdminCookie, clearAdminCookie, verifyAdminRequest } from './auth.
 import { renderGroupLobbyPage, renderGroupRoomPage } from './pages/groupPage.js';
 import { renderPointsPage } from './pages/pointsPage.js';
 import { renderCheckinPage } from './pages/checkinPage.js';
+import { renderHistoryPage } from './pages/historyPage.js';
+import { requestLinePayPayment, confirmLinePayPayment } from './linepay.js';
 import {
     pushLineMessages,
     replyLineMessages,
@@ -152,6 +160,11 @@ export default {
                 return html(renderCheckinPage(settings));
             }
 
+            if (method === 'GET' && path === '/history') {
+                const settings = await getSettings(env.DB);
+                return html(renderHistoryPage(settings));
+            }
+
             const groupPageMatch = path.match(/^\/group\/([A-Za-z0-9-]+)$/);
             if (method === 'GET' && groupPageMatch) {
                 const [settings, group, menu] = await Promise.all([
@@ -208,7 +221,7 @@ export default {
                 const deny = await requireAdmin();
                 if (deny) return deny;
                 const s = await getSettings(env.DB);
-                const safe = { ...s, line_channel_token: s.line_channel_token ? '******' : '', admin_password: '******' };
+                const safe = { ...s, line_channel_token: s.line_channel_token ? '******' : '', linepay_channel_secret: s.linepay_channel_secret ? '******' : '', admin_password: '******' };
                 return json({ ok: true, settings: safe });
             }
 
@@ -219,11 +232,14 @@ export default {
                 if (body.line_channel_token === '******' || body.line_channel_token === '') {
                     delete body.line_channel_token;
                 }
+                if (body.linepay_channel_secret === '******' || body.linepay_channel_secret === '') {
+                    delete body.linepay_channel_secret;
+                }
                 if (body.admin_password === '******' || body.admin_password === '') {
                     delete body.admin_password;
                 }
                 const updated = await updateSettings(env.DB, body);
-                const safe = { ...updated, line_channel_token: updated.line_channel_token ? '******' : '', admin_password: '******' };
+                const safe = { ...updated, line_channel_token: updated.line_channel_token ? '******' : '', linepay_channel_secret: updated.linepay_channel_secret ? '******' : '', admin_password: '******' };
                 return json({ ok: true, settings: safe });
             }
 
@@ -300,7 +316,78 @@ export default {
                     ]).catch(() => {});
                     if (ctx?.waitUntil) ctx.waitUntil(task);
                 }
-                return json({ ok: true, order }, 201);
+                let linePayUrl = '';
+                if (body.paymentMethod === 'LINEPay' && settings.linepay_channel_id && (env.LINE_PAY_CHANNEL_SECRET || settings.linepay_channel_secret)) {
+                    const lpRes = await requestLinePayPayment({
+                        channelId: settings.linepay_channel_id,
+                        channelSecret: env.LINE_PAY_CHANNEL_SECRET || settings.linepay_channel_secret,
+                        sandbox: settings.linepay_sandbox !== 'false',
+                        order,
+                        confirmUrl: `${url.origin}/api/linepay/confirm?orderNumber=${encodeURIComponent(order.order_number)}&amount=${order.total_amount}`,
+                        cancelUrl: `${url.origin}/history`
+                    });
+                    if (lpRes?.returnCode === '0000' && lpRes.info?.paymentUrl?.web) {
+                        linePayUrl = lpRes.info.paymentUrl.web;
+                    }
+                }
+                return json({ ok: true, order, linePayUrl }, 201);
+            }
+
+            // 顧客查單進度與優惠碼驗證 API
+            if (method === 'GET' && path === '/api/orders/track') {
+                const orderNumber = url.searchParams.get('orderNumber') || '';
+                const phone = url.searchParams.get('phone') || '';
+                const orders = await queryCustomerOrders(env.DB, { orderNumber, phone });
+                return json({ ok: true, orders });
+            }
+
+            if (method === 'POST' && path === '/api/promo/check') {
+                const body = await request.json();
+                const res = await validatePromoCode(env.DB, body.code, body.subtotal);
+                return json(res);
+            }
+
+            if (method === 'GET' && path === '/api/admin/promos') {
+                const deny = await requireAdmin();
+                if (deny) return deny;
+                return json({ ok: true, promos: await listPromoCodes(env.DB) });
+            }
+
+            if (method === 'POST' && path === '/api/admin/promos') {
+                const deny = await requireAdmin();
+                if (deny) return deny;
+                const body = await request.json();
+                await savePromoCode(env.DB, body);
+                return json({ ok: true }, 201);
+            }
+
+            const promoDelMatch = path.match(/^\/api\/admin\/promos\/([^/]+)$/);
+            if (method === 'DELETE' && promoDelMatch) {
+                const deny = await requireAdmin();
+                if (deny) return deny;
+                await deletePromoCode(env.DB, decodeURIComponent(promoDelMatch[1]));
+                return json({ ok: true });
+            }
+
+            if (method === 'GET' && path === '/api/linepay/confirm') {
+                const transactionId = url.searchParams.get('transactionId') || '';
+                const orderNumber = url.searchParams.get('orderNumber') || '';
+                const amount = Number(url.searchParams.get('amount') || 0);
+                const settings = await getSettings(env.DB);
+                const secret = env.LINE_PAY_CHANNEL_SECRET || settings.linepay_channel_secret;
+                if (transactionId && orderNumber && settings.linepay_channel_id && secret) {
+                    const conf = await confirmLinePayPayment({
+                        channelId: settings.linepay_channel_id,
+                        channelSecret: secret,
+                        sandbox: settings.linepay_sandbox !== 'false',
+                        transactionId,
+                        amount
+                    });
+                    if (conf?.returnCode === '0000') {
+                        await markOrderPaid(env.DB, orderNumber);
+                    }
+                }
+                return Response.redirect(`${url.origin}/history`, 302);
             }
 
             const statusMatch = path.match(/^\/api\/orders\/([^/]+)\/status$/);

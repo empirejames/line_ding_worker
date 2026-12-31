@@ -86,6 +86,14 @@ export async function ensureSchema(db) {
             lng REAL NOT NULL,
             distance_meters INTEGER NOT NULL,
             created_at TEXT DEFAULT (datetime('now'))
+        )`),
+        db.prepare(`CREATE TABLE IF NOT EXISTS promo_codes (
+            code TEXT PRIMARY KEY,
+            discount_type TEXT NOT NULL DEFAULT 'fixed',
+            discount_value INTEGER NOT NULL DEFAULT 0,
+            min_amount INTEGER NOT NULL DEFAULT 0,
+            active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT DEFAULT (datetime('now'))
         )`)
     ]);
 
@@ -95,6 +103,11 @@ export async function ensureSchema(db) {
     try { await db.prepare(`ALTER TABLE menu_items ADD COLUMN option_groups_json TEXT NOT NULL DEFAULT '[]'`).run(); } catch (_) {}
     try { await db.prepare(`ALTER TABLE orders ADD COLUMN line_user_id TEXT DEFAULT ''`).run(); } catch (_) {}
     try { await db.prepare(`ALTER TABLE orders ADD COLUMN line_display_name TEXT DEFAULT ''`).run(); } catch (_) {}
+    try { await db.prepare(`ALTER TABLE orders ADD COLUMN pickup_time TEXT DEFAULT '盡快'`).run(); } catch (_) {}
+    try { await db.prepare(`ALTER TABLE orders ADD COLUMN promo_code TEXT DEFAULT ''`).run(); } catch (_) {}
+    try { await db.prepare(`ALTER TABLE orders ADD COLUMN discount_amount INTEGER NOT NULL DEFAULT 0`).run(); } catch (_) {}
+    try { await db.prepare(`ALTER TABLE orders ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'Cash'`).run(); } catch (_) {}
+    try { await db.prepare(`ALTER TABLE orders ADD COLUMN payment_status TEXT NOT NULL DEFAULT 'unpaid'`).run(); } catch (_) {}
 
     // 預設設定寫入資料庫（取代本地設定檔）
     const defaultSettings = [
@@ -111,6 +124,7 @@ export async function ensureSchema(db) {
         ['delivery_radius', '3000'],
         ['checkin_radius', '200'],
         ['admin_password', '123456'],
+        ['linepay_sandbox', 'true'],
         ['is_open', 'true'],
         ['paper_width', '80']
     ];
@@ -222,13 +236,26 @@ export async function createOrder(db, payload) {
     const orderNumber = `LD-${ymd}-${rand}`;
 
     const items = Array.isArray(payload.items) ? payload.items : [];
-    const totalAmount = items.reduce((sum, item) => sum + Number(item.price) * Number(item.qty || 1), 0);
+    const subtotal = items.reduce((sum, item) => sum + Number(item.price) * Number(item.qty || 1), 0);
+
+    let promoCode = String(payload.promoCode || '').trim().toUpperCase();
+    let discountAmount = 0;
+    if (promoCode) {
+        const check = await validatePromoCode(db, promoCode, subtotal);
+        if (check.valid) {
+            discountAmount = check.discountAmount;
+        } else {
+            promoCode = '';
+        }
+    }
+    const totalAmount = Math.max(0, subtotal - discountAmount);
 
     await db.prepare(
         `INSERT INTO orders (
             order_number, dining_method, table_number, customer_name, customer_phone,
-            customer_address, notes, items_json, total_amount, line_user_id, line_display_name, status, is_printed
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0)`
+            customer_address, notes, pickup_time, promo_code, discount_amount,
+            payment_method, payment_status, items_json, total_amount, line_user_id, line_display_name, status, is_printed
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'unpaid', ?, ?, ?, ?, 'pending', 0)`
     ).bind(
         orderNumber,
         payload.diningMethod || 'pickup',
@@ -237,6 +264,10 @@ export async function createOrder(db, payload) {
         payload.phone || '',
         payload.address || '',
         payload.notes || '',
+        payload.pickupTime || '盡快',
+        promoCode,
+        discountAmount,
+        payload.paymentMethod || 'Cash',
         JSON.stringify(items),
         totalAmount,
         payload.lineUserId || '',
@@ -556,4 +587,61 @@ export async function listAttendance(db, limit = 100) {
         "SELECT *, datetime(created_at, '+8 hours') AS tw_time FROM attendance_logs ORDER BY id DESC LIMIT ?"
     ).bind(limit).all();
     return results || [];
+}
+
+// --- 優惠碼與顧客查單 ---
+export async function validatePromoCode(db, code, subtotal = 0) {
+    const clean = String(code || '').trim().toUpperCase();
+    if (!clean) return { valid: false, error: '請輸入優惠碼' };
+    const promo = await db.prepare('SELECT * FROM promo_codes WHERE code = ? AND active = 1').bind(clean).first();
+    if (!promo) return { valid: false, error: '優惠碼無效或已停用' };
+    if (Number(subtotal) < Number(promo.min_amount || 0)) {
+        return { valid: false, error: `需消費滿 $${promo.min_amount} 才可使用此優惠碼` };
+    }
+    let discountAmount = 0;
+    if (promo.discount_type === 'percent') {
+        discountAmount = Math.round(Number(subtotal) * (Number(promo.discount_value) / 100));
+    } else {
+        discountAmount = Math.min(Number(subtotal), Number(promo.discount_value));
+    }
+    return { valid: true, promo, discountAmount };
+}
+
+export async function listPromoCodes(db) {
+    const { results } = await db.prepare('SELECT * FROM promo_codes ORDER BY created_at DESC').all();
+    return results || [];
+}
+
+export async function savePromoCode(db, { code, discountType, discountValue, minAmount }) {
+    const clean = String(code || '').trim().toUpperCase();
+    if (!clean || !discountValue) throw new Error('請填寫優惠碼與折抵數值');
+    await db.prepare(
+        `INSERT INTO promo_codes (code, discount_type, discount_value, min_amount, active)
+         VALUES (?, ?, ?, ?, 1)
+         ON CONFLICT(code) DO UPDATE SET discount_type = excluded.discount_type, discount_value = excluded.discount_value, min_amount = excluded.min_amount, active = 1`
+    ).bind(clean, discountType === 'percent' ? 'percent' : 'fixed', Number(discountValue), Number(minAmount || 0)).run();
+}
+
+export async function deletePromoCode(db, code) {
+    await db.prepare('DELETE FROM promo_codes WHERE code = ?').bind(String(code).toUpperCase()).run();
+}
+
+export async function queryCustomerOrders(db, { orderNumber, phone }) {
+    const cleanOrder = String(orderNumber || '').trim().toUpperCase();
+    const cleanPhone = String(phone || '').replace(/\D/g, '');
+    let rows = [];
+    if (cleanOrder) {
+        rows = (await db.prepare(
+            "SELECT order_number, dining_method, table_number, pickup_time, promo_code, discount_amount, payment_method, payment_status, total_amount, status, items_json, datetime(created_at, '+8 hours') AS tw_time FROM orders WHERE order_number = ? ORDER BY id DESC LIMIT 20"
+        ).bind(cleanOrder).all()).results || [];
+    } else if (cleanPhone) {
+        rows = (await db.prepare(
+            "SELECT order_number, dining_method, table_number, pickup_time, promo_code, discount_amount, payment_method, payment_status, total_amount, status, items_json, datetime(created_at, '+8 hours') AS tw_time FROM orders WHERE customer_phone = ? ORDER BY id DESC LIMIT 20"
+        ).bind(cleanPhone).all()).results || [];
+    }
+    return rows.map(r => ({ ...r, items: JSON.parse(r.items_json || '[]') }));
+}
+
+export async function markOrderPaid(db, orderNumber) {
+    await db.prepare("UPDATE orders SET payment_status = 'paid' WHERE order_number = ?").bind(orderNumber).run();
 }

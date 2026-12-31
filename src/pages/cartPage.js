@@ -1,6 +1,7 @@
 import { renderLayout } from './layout.js';
 
 export function renderCartPage(settings) {
+    const hasLinePay = !!settings.linepay_channel_id;
     const content = `
     <div class="page-header">
         <div class="container">
@@ -14,7 +15,16 @@ export function renderCartPage(settings) {
             <div class="glass-card" style="background: #fff; padding: 1.5rem; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.06);">
                 <h3 style="margin-bottom: 1rem;"><i class="fa-solid fa-basket-shopping"></i> 已選餐點</h3>
                 <div id="cart-items-box"></div>
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1.25rem; padding-top: 1rem; border-top: 2px dashed #e2e8f0; font-size: 1.2rem; font-weight: 800;">
+                <div style="display:flex; gap:0.4rem; margin-top:1rem;">
+                    <input id="promo-input" placeholder="優惠碼 (選填)" style="flex:1; padding:0.55rem 0.75rem; border:1px solid #cbd5e1; border-radius:8px;">
+                    <button type="button" onclick="applyPromoCode()" class="btn btn-outline" style="padding:0 0.9rem;">套用</button>
+                </div>
+                <div id="promo-msg" style="font-size:0.84rem; margin-top:0.35rem;"></div>
+                <div id="discount-row" style="display:none; justify-content:space-between; margin-top:0.75rem; color:#06C755; font-weight:700;">
+                    <span>優惠折抵</span>
+                    <span>- NT$ <span id="cart-discount">0</span></span>
+                </div>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 1rem; padding-top: 1rem; border-top: 2px dashed #e2e8f0; font-size: 1.2rem; font-weight: 800;">
                     <span>總計金額</span>
                     <span style="color: #ea580c;">NT$ <span id="cart-grand-total">0</span></span>
                 </div>
@@ -56,6 +66,29 @@ export function renderCartPage(settings) {
                         <div id="distance-status" style="font-size:0.84rem; margin-top:0.35rem;"></div>
                     </div>
 
+                    <div style="margin-bottom: 0.9rem;">
+                        <label style="display:block; font-weight:700; margin-bottom:0.35rem;">預計取餐／送達時間</label>
+                        <select id="pickup-time" style="width:100%; padding:0.65rem; border:1px solid #cbd5e1; border-radius:10px;">
+                            <option value="盡快">盡快製作（約 15–20 分鐘）</option>
+                            <option value="11:00~11:30">11:00 ~ 11:30</option>
+                            <option value="11:30~12:00">11:30 ~ 12:00</option>
+                            <option value="12:00~12:30">12:00 ~ 12:30</option>
+                            <option value="12:30~13:00">12:30 ~ 13:00</option>
+                            <option value="17:00~17:30">17:00 ~ 17:30</option>
+                            <option value="17:30~18:00">17:30 ~ 18:00</option>
+                            <option value="18:00~18:30">18:00 ~ 18:30</option>
+                            <option value="18:30~19:00">18:30 ~ 19:00</option>
+                        </select>
+                    </div>
+
+                    <div style="margin-bottom: 0.9rem;">
+                        <label style="display:block; font-weight:700; margin-bottom:0.35rem;">付款方式</label>
+                        <select id="payment-method" style="width:100%; padding:0.65rem; border:1px solid #cbd5e1; border-radius:10px;">
+                            <option value="Cash">現場現金付款</option>
+                            ${hasLinePay ? '<option value="LINEPay">LINE Pay 線上付款</option>' : ''}
+                        </select>
+                    </div>
+
                     <div style="margin-bottom: 1.25rem;">
                         <label style="display:block; font-weight:700; margin-bottom:0.35rem;">備註</label>
                         <input id="cust-notes" type="text" placeholder="例如：不要香菜、少油" style="width:100%; padding:0.65rem; border:1px solid #cbd5e1; border-radius:10px;">
@@ -76,6 +109,34 @@ export function renderCartPage(settings) {
     <script>
         let currentMethod = 'pickup';
         let deliveryAllowed = true;
+        let appliedPromo = { code: '', discountAmount: 0 };
+
+        async function applyPromoCode() {
+            const code = document.getElementById('promo-input').value.trim().toUpperCase();
+            const msgEl = document.getElementById('promo-msg');
+            const items = window.CartStore.get();
+            const subtotal = items.reduce((s, i) => s + i.price * i.qty, 0);
+            if (!code) {
+                appliedPromo = { code: '', discountAmount: 0 };
+                msgEl.textContent = '';
+                renderCart();
+                return;
+            }
+            const res = await fetch('/api/promo/check', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code, subtotal })
+            });
+            const data = await res.json();
+            if (!data.valid) {
+                appliedPromo = { code: '', discountAmount: 0 };
+                msgEl.innerHTML = '<span style="color:#ef4444;">❌ ' + (data.error || '優惠碼無效') + '</span>';
+            } else {
+                appliedPromo = { code, discountAmount: data.discountAmount };
+                msgEl.innerHTML = '<span style="color:#06C755; font-weight:700;">✅ 已套用 ' + code + '，折抵 $' + data.discountAmount + '</span>';
+            }
+            renderCart();
+        }
 
         async function checkDeliveryDistance() {
             const addr = document.getElementById('cust-address').value.trim();
@@ -143,7 +204,14 @@ export function renderCartPage(settings) {
                     </div>
                 </div>\`;
             }).join('');
-            totalEl.textContent = total;
+            totalEl.textContent = Math.max(0, total - (appliedPromo.discountAmount || 0));
+            const discRow = document.getElementById('discount-row');
+            if (appliedPromo.discountAmount > 0) {
+                discRow.style.display = 'flex';
+                document.getElementById('cart-discount').textContent = appliedPromo.discountAmount;
+            } else {
+                discRow.style.display = 'none';
+            }
         }
 
         window.updateQty = function(idx, delta) {
@@ -184,6 +252,9 @@ export function renderCartPage(settings) {
                     name: document.getElementById('cust-name').value.trim() || '顧客',
                     phone: document.getElementById('cust-phone').value.trim(),
                     address: document.getElementById('cust-address').value.trim(),
+                    pickupTime: document.getElementById('pickup-time').value,
+                    promoCode: appliedPromo.code,
+                    paymentMethod: document.getElementById('payment-method').value,
                     notes: document.getElementById('cust-notes').value.trim(),
                     lineUserId: window.lineUserProfile?.userId || '',
                     lineDisplayName: window.lineUserProfile?.displayName || '',
@@ -202,7 +273,14 @@ export function renderCartPage(settings) {
                     if (!data.ok) return Swal.fire('送出失敗', data.error || '請檢查欄位', 'error');
 
                     if (payload.phone) localStorage.setItem('linedine_member_phone', payload.phone);
+                    localStorage.setItem('linedine_last_order', data.order.order_number);
                     window.CartStore.save([]);
+
+                    if (data.linePayUrl) {
+                        location.href = data.linePayUrl;
+                        return;
+                    }
+
                     const rewardHtml = data.order.pointsEarned > 0
                         ? '<p style="margin-top:0.6rem; color:#06C755; font-weight:700;">🎁 本單獲得 ' + data.order.pointsEarned + ' 點' + (data.order.ticketSerial ? ' ＋ 抽獎券 ' + data.order.ticketSerial : '') + '</p>'
                         : '';
@@ -210,9 +288,9 @@ export function renderCartPage(settings) {
                         icon: 'success',
                         title: '訂單已送出！',
                         html: '<p>取餐單號：</p><h2 style="color:#ea580c; margin-top:0.5rem;">' + data.order.order_number + '</h2>' + rewardHtml,
-                        confirmButtonText: '回首頁'
+                        confirmButtonText: '查看製作進度'
                     });
-                    location.href = '/';
+                    location.href = '/history';
                 } finally {
                     btn.disabled = false;
                 }

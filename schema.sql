@@ -27,6 +27,11 @@ CREATE TABLE IF NOT EXISTS orders (
     customer_phone TEXT DEFAULT '',
     customer_address TEXT DEFAULT '',
     notes TEXT DEFAULT '',
+    pickup_time TEXT DEFAULT '盡快',
+    promo_code TEXT DEFAULT '',
+    discount_amount INTEGER NOT NULL DEFAULT 0,
+    payment_method TEXT NOT NULL DEFAULT 'Cash',
+    payment_status TEXT NOT NULL DEFAULT 'unpaid',
     items_json TEXT NOT NULL,
     total_amount INTEGER NOT NULL,
     line_user_id TEXT DEFAULT '',
@@ -84,5 +89,14 @@ CREATE TABLE IF NOT EXISTS attendance_logs (
     lat REAL NOT NULL,
     lng REAL NOT NULL,
     distance_meters INTEGER NOT NULL,
+    created_at TEXT DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS promo_codes (
+    code TEXT PRIMARY KEY,
+    discount_type TEXT NOT NULL DEFAULT 'fixed',
+    discount_value INTEGER NOT NULL DEFAULT 0,
+    min_amount INTEGER NOT NULL DEFAULT 0,
+    active INTEGER NOT NULL DEFAULT 1,
     created_at TEXT DEFAULT (datetime('now'))
 );

@@ -73,6 +73,9 @@ export function renderAdminPage(settings) {
     const shopLng = escapeHtml(settings.shop_lng || '121.4581752');
     const deliveryRadius = escapeHtml(settings.delivery_radius || '3000');
     const checkinRadius = escapeHtml(settings.checkin_radius || '200');
+    const linePayId = escapeHtml(settings.linepay_channel_id || '');
+    const hasLinePaySecret = !!settings.linepay_channel_secret;
+    const linePaySandbox = settings.linepay_sandbox !== 'false';
 
     return `<!DOCTYPE html>
 <html lang="zh-TW">
@@ -133,6 +136,10 @@ export function renderAdminPage(settings) {
     </div>
 
     <div class="container">
+        <div id="sound-banner" style="background:#fef3c7; border:1px solid #f59e0b; color:#92400e; padding:0.75rem 1rem; border-radius:12px; margin-bottom:1rem; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+            <span>🔔 <strong>提醒：</strong>瀏覽器預設靜音，請點擊右側按鈕以解鎖新訂單自動響鈴！</span>
+            <button class="btn btn-green" onclick="unlockSound()">立即啟用提示音</button>
+        </div>
         <div id="tab-orders"></div>
 
         <div id="tab-pos" style="display:none;">
@@ -237,6 +244,20 @@ export function renderAdminPage(settings) {
 
         <div id="tab-lottery" style="display:none;">
             <div class="card">
+                <h3 style="margin-bottom:0.75rem;">🎟️ 優惠碼管理</h3>
+                <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-bottom:0.75rem;">
+                    <input id="p-code" placeholder="優惠碼 (如 OPEN50)" style="padding:0.5rem; border:1px solid #cbd5e1; border-radius:8px; text-transform:uppercase;">
+                    <select id="p-type" style="padding:0.5rem; border:1px solid #cbd5e1; border-radius:8px;">
+                        <option value="fixed">折抵金額 ($)</option>
+                        <option value="percent">折扣比例 (%)</option>
+                    </select>
+                    <input id="p-val" type="number" placeholder="數值 (如 50 或 10)" style="width:140px; padding:0.5rem; border:1px solid #cbd5e1; border-radius:8px;">
+                    <input id="p-min" type="number" placeholder="低消門檻" value="0" style="width:110px; padding:0.5rem; border:1px solid #cbd5e1; border-radius:8px;">
+                    <button class="btn btn-green" onclick="addPromoCode()">+ 新增優惠碼</button>
+                </div>
+                <div id="promo-list"></div>
+            </div>
+            <div class="card">
                 <h3 style="margin-bottom:0.75rem;">🎉 本月幸運抽獎開獎 (<span id="lot-month"></span>)</h3>
                 <p style="font-size:0.9rem; color:var(--muted); margin-bottom:0.85rem;">本月已發放抽獎券總數：<strong id="lot-total">0</strong> 張</p>
                 <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
@@ -320,6 +341,25 @@ export function renderAdminPage(settings) {
                     </div>
                 </div>
                 <hr style="margin:1.25rem 0; border:none; border-top:1px solid #e2e8f0;">
+                <h4 style="margin-bottom:0.75rem;">💳 LINE Pay 線上付款設定</h4>
+                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:0.6rem;">
+                    <div class="field">
+                        <label>LINE Pay Channel ID</label>
+                        <input id="set-lp-id" value="${linePayId}" placeholder="選填，填入後結帳頁會顯示 LINE Pay">
+                    </div>
+                    <div class="field">
+                        <label>LINE Pay Channel Secret</label>
+                        <input id="set-lp-secret" type="password" value="${hasLinePaySecret ? '******' : ''}" placeholder="貼上 Channel Secret">
+                    </div>
+                    <div class="field">
+                        <label>LINE Pay 環境</label>
+                        <select id="set-lp-sandbox">
+                            <option value="true" ${linePaySandbox ? 'selected' : ''}>Sandbox 測試環境</option>
+                            <option value="false" ${!linePaySandbox ? 'selected' : ''}>正式營運環境</option>
+                        </select>
+                    </div>
+                </div>
+                <hr style="margin:1.25rem 0; border:none; border-top:1px solid #e2e8f0;">
                 <div class="field">
                     <label>修改管理員登入密碼（不修改請留空）</label>
                     <input id="set-admin-pwd" type="password" placeholder="輸入新密碼後儲存">
@@ -350,10 +390,14 @@ export function renderAdminPage(settings) {
             if (name === 'attendance') loadAttendanceAdmin();
         }
 
+        let soundUnlocked = false;
         function unlockSound() {
+            soundUnlocked = true;
             playBeep();
             const btn = document.getElementById('sound-btn');
             if (btn) btn.textContent = '🔔 提示音已啟用';
+            const banner = document.getElementById('sound-banner');
+            if (banner) banner.style.display = 'none';
         }
 
         async function logoutAdmin() {
@@ -406,6 +450,9 @@ export function renderAdminPage(settings) {
                     </div>
                     <div style="font-size:0.9rem; margin-bottom:0.5rem;">
                         顧客：\${o.customer_name || '顧客'} \${o.customer_phone ? '｜ 電話：' + o.customer_phone : ''}
+                        ｜ 取餐：\${o.pickup_time || '盡快'}
+                        ｜ \${o.payment_method === 'LINEPay' ? 'LINE Pay (' + (o.payment_status === 'paid' ? '已付' : '未付') + ')' : '現金'}
+                        \${o.promo_code ? '｜ 優惠碼：' + o.promo_code + ' (-$' + o.discount_amount + ')' : ''}
                         \${o.customer_address ? '<br>地址：' + o.customer_address : ''}
                         \${o.notes ? '<br>備註：' + o.notes : ''}
                     </div>
@@ -717,8 +764,44 @@ export function renderAdminPage(settings) {
             loadMenu();
         }
 
-        // --- 抽獎與核銷管理 ---
+        // --- 抽獎、優惠碼與核銷管理 ---
+        async function loadPromosAdmin() {
+            const res = await fetch('/api/admin/promos');
+            const data = await res.json();
+            if (!data.ok) return;
+            const box = document.getElementById('promo-list');
+            if (!data.promos.length) { box.innerHTML = '<div style="color:var(--muted); font-size:0.88rem;">尚未建立優惠碼</div>'; return; }
+            box.innerHTML = data.promos.map(p => \`
+                <div style="display:flex; justify-content:space-between; align-items:center; padding:0.45rem 0; border-bottom:1px solid #f1f5f9;">
+                    <span><strong>\${p.code}</strong> · \${p.discount_type === 'percent' ? p.discount_value + '% OFF' : '折 $' + p.discount_value} (低消 $\${p.min_amount})</span>
+                    <button class="btn btn-red" style="padding:2px 8px;" onclick="deletePromo('\${p.code}')">刪除</button>
+                </div>
+            \`).join('');
+        }
+
+        async function addPromoCode() {
+            const code = document.getElementById('p-code').value.trim().toUpperCase();
+            const discountType = document.getElementById('p-type').value;
+            const discountValue = Number(document.getElementById('p-val').value || 0);
+            const minAmount = Number(document.getElementById('p-min').value || 0);
+            if (!code || !discountValue) return alert('請填寫優惠碼與數值');
+            await fetch('/api/admin/promos', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code, discountType, discountValue, minAmount })
+            });
+            document.getElementById('p-code').value = '';
+            document.getElementById('p-val').value = '';
+            loadPromosAdmin();
+        }
+
+        async function deletePromo(code) {
+            await fetch('/api/admin/promos/' + encodeURIComponent(code), { method: 'DELETE' });
+            loadPromosAdmin();
+        }
+
         async function loadLotteryAdmin() {
+            loadPromosAdmin();
             const res = await fetch('/api/admin/lottery');
             const data = await res.json();
             if (!data.ok) return;
@@ -799,8 +882,14 @@ export function renderAdminPage(settings) {
                 shop_lat: document.getElementById('set-shop-lat').value.trim(),
                 shop_lng: document.getElementById('set-shop-lng').value.trim(),
                 delivery_radius: document.getElementById('set-delivery-radius').value.trim(),
-                checkin_radius: document.getElementById('set-checkin-radius').value.trim()
+                checkin_radius: document.getElementById('set-checkin-radius').value.trim(),
+                linepay_channel_id: document.getElementById('set-lp-id').value.trim(),
+                linepay_sandbox: document.getElementById('set-lp-sandbox').value
             };
+            const lpSecret = document.getElementById('set-lp-secret').value.trim();
+            if (lpSecret && lpSecret !== '******') {
+                payload.linepay_channel_secret = lpSecret;
+            }
             const tokenVal = document.getElementById('set-line-token').value.trim();
             if (tokenVal && tokenVal !== '******') {
                 payload.line_channel_token = tokenVal;

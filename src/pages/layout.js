@@ -64,6 +64,7 @@ export function renderLayout({ title, settings, content, extraScripts = '' }) {
                 <a href="/menu">美味菜單</a>
                 <a href="/group" style="color: #ea580c; font-weight: 700;"><i class="fa-solid fa-people-group"></i> 揪團點餐</a>
                 <a href="/points"><i class="fa-solid fa-gift"></i> 集點抽獎</a>
+                <a href="/history"><i class="fa-solid fa-magnifying-glass"></i> 查單進度</a>
                 <a href="/cart">購物車</a>
                 <a href="/admin">店家後台</a>
             </nav>
