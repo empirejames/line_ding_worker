@@ -1,0 +1,16 @@
+name = "line-ding-worker"
+main = "src/index.js"
+compatibility_date = "2025-01-01"
+
+# 靜態資源直接由 Cloudflare Edge 提供 (例如 /css/style.css)
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+# D1 資料庫設定 (無常駐連線，HTTP/原生綁定)
+# 部署到線上前請執行: npx wrangler d1 create line-ding-db
+# 並將產生的 database_id 填入下方
+[[d1_databases]]
+binding = "DB"
+database_name = "line-ding-db"
+database_id = "542ab1b9-5544-41fc-8b58-cdd18e03f2eb"
