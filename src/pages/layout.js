@@ -108,7 +108,7 @@ export function renderLayout({ title, settings, content, extraScripts = '' }) {
                 </div>
             </div>
             <div class="footer-bottom">
-                <p>&copy; 2026 ${shopName}. All rights reserved. (Cloudflare Workers + D1)</p>
+                <p>&copy; 2026 ${shopName}. All rights reserved.</p>
             </div>
         </div>
     </footer>

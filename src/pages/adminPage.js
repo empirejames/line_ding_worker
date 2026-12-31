@@ -113,7 +113,6 @@ export function renderAdminPage(settings) {
     <header>
         <div>
             <strong style="font-size:1.15rem;">${storeName}｜接單後台</strong>
-            <span style="font-size:0.8rem; opacity:0.75; margin-left:0.5rem;">Cloudflare Workers + D1</span>
         </div>
         <div style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
             <button id="sound-btn" class="btn btn-outline" onclick="unlockSound()">🔔 啟用提示音</button>
@@ -130,7 +129,7 @@ export function renderAdminPage(settings) {
         <button class="tab-btn" onclick="showTab('menu', this)">🍱 菜單與庫存</button>
         <button class="tab-btn" onclick="showTab('lottery', this)">🎁 集點與抽獎</button>
         <button class="tab-btn" onclick="showTab('attendance', this)">🕒 員工考勤</button>
-        <button class="tab-btn" onclick="showTab('settings', this)">⚙️ 商店設定 (存於 D1)</button>
+        <button class="tab-btn" onclick="showTab('settings', this)">⚙️ 商店設定</button>
     </div>
 
     <div class="container">
@@ -267,7 +266,7 @@ export function renderAdminPage(settings) {
 
         <div id="tab-settings" style="display:none;">
             <div class="card">
-                <h3 style="margin-bottom:1rem;">商店設定（直接寫入 D1 資料庫）</h3>
+                <h3 style="margin-bottom:1rem;">商店設定</h3>
                 <div class="field">
                     <label>店名</label>
                     <input id="set-store-name" value="${storeName}">
@@ -815,7 +814,7 @@ export function renderAdminPage(settings) {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
             });
-            alert('已儲存至 D1 資料庫！' + (newPwd ? '（密碼已更新，請重新登入）' : ''));
+            alert('設定已儲存！' + (newPwd ? '（密碼已更新，請重新登入）' : ''));
             if (newPwd) location.reload();
         }
 
