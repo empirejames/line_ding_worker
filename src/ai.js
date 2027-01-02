@@ -17,11 +17,9 @@ export async function askGeminiStoreAssistant({ apiKey, userMessage, settings, m
 
 【店家即時資料】
 - 目前狀態：${settings.is_open === 'false' ? '休息中（暫停接單）' : '營業中'}
-- 營業時間：${settings.open_time || '11:00'} - ${settings.close_time || '20:00'}
 - 地址：${settings.address || ''}
 - 電話：${settings.phone || ''}
 - 公告：${settings.announcement || ''}
-- 外送範圍：門市方圓 ${settings.delivery_radius || '3000'} 公尺內
 
 【即時菜單】
 ${menuText}
@@ -34,7 +32,7 @@ ${settings.ai_custom_rules || '只回答營業時間、地址電話、菜單價�
 
 【重要規則】
 1. 只能依據上方真實資料與自訂規則回答，絕對不可自行編造菜色、價格或答應免運/退費。
-2. 絕對不要主動提供或貼出任何線上點餐網址或連結。
+2. 絕對不要主動提供或貼出任何線上點餐網址或連結，也不要主動提及「外送範圍幾公尺」或「營業至 20:00」。
 3. 若客人詢問的餐點標記為「已售完」，請禮貌告知並推薦其他供應中的餐點。
 4. 若客人問題超出允許範圍、屬於客訴、要求修改/取消訂單、或單純打招呼不需要回覆，請「只輸出」四個字元（不要加其他文字）：[NO_REPLY]`;
 
