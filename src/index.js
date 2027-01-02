@@ -414,14 +414,38 @@ export default {
                 return json({ ok: true });
             }
 
-            // LINE Bot Webhook（僅在開啟 AI 客服時自動回覆，避免干擾真人客服）
+            // LINE Bot Webhook（支援尖峰忙碌時段自動回覆 + 關鍵字觸發 AI 客服）
             if (method === 'POST' && path === '/webhook') {
                 const body = await request.json().catch(() => ({}));
                 const settings = await getSettings(env.DB);
                 const lineToken = env.LINE_CHANNEL_ACCESS_TOKEN || settings.line_channel_token;
+                const events = body.events || [];
+
+                // 1. 檢查是否在「尖峰忙碌時段」（台灣時間 UTC+8）
+                let inBusyWindow = false;
+                if (settings.busy_mode_enabled === 'true') {
+                    const twNow = new Date(Date.now() + 8 * 60 * 60 * 1000);
+                    const hhmm = twNow.toISOString().slice(11, 16); // "HH:MM"
+                    const start = settings.busy_start_time || '11:30';
+                    const end = settings.busy_end_time || '12:30';
+                    inBusyWindow = start <= end
+                        ? (hhmm >= start && hhmm <= end)
+                        : (hhmm >= start || hhmm <= end);
+                }
+
+                if (inBusyWindow && lineToken && events.length > 0) {
+                    const busyMsg = settings.busy_reply_message || '您好！目前正值尖峰忙碌時段，請於 12:30 後店內有空檔時再為您回覆訊息，感謝您的體諒！';
+                    for (const ev of events) {
+                        if (ev.type === 'message' && ev.replyToken) {
+                            const task = replyLineMessages(lineToken, ev.replyToken, [{ type: 'text', text: busyMsg }]).catch(() => {});
+                            if (ctx?.waitUntil) ctx.waitUntil(task);
+                        }
+                    }
+                    return json({ ok: true });
+                }
+
                 const geminiKey = env.GEMINI_API_KEY || settings.gemini_api_key;
                 const aiEnabled = settings.ai_reply_enabled === 'true';
-                const events = body.events || [];
 
                 if (aiEnabled && geminiKey && lineToken && events.length > 0) {
                     const rawKw = settings.ai_keywords ?? '菜單,點餐,價格,多少錢,營業,幾點,公休,地址,哪裡,電話,外送,還有嗎,賣完,售完,揪團,集點,抽獎,優惠,查單';

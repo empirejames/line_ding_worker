@@ -80,6 +80,10 @@ export function renderAdminPage(settings) {
     const hasGeminiKey = !!settings.gemini_api_key;
     const aiKeywords = escapeHtml(settings.ai_keywords ?? '菜單,點餐,價格,多少錢,營業,幾點,公休,地址,哪裡,電話,外送,還有嗎,賣完,售完,揪團,集點,抽獎,優惠,查單');
     const aiCustomRules = escapeHtml(settings.ai_custom_rules ?? '只回答營業時間、地址電話、菜單價格、售完狀態、外送範圍與點餐連結；若遇改單、客訴或無法回答的問題，請回傳 [NO_REPLY]。');
+    const busyEnabled = settings.busy_mode_enabled === 'true';
+    const busyStart = escapeHtml(settings.busy_start_time || '11:30');
+    const busyEnd = escapeHtml(settings.busy_end_time || '12:30');
+    const busyMsg = escapeHtml(settings.busy_reply_message || '您好！目前正值尖峰忙碌時段，店內人手較忙無法即時看訊息，預計 12:30 後店內有空檔時再為您回覆訊息，感謝您的體諒！');
 
     return `<!DOCTYPE html>
 <html lang="zh-TW">
@@ -385,6 +389,29 @@ export function renderAdminPage(settings) {
                 <div class="field">
                     <label>AI 自訂回覆規則與補充說明（可寫店內 Q&A 或限制條件）</label>
                     <textarea id="set-ai-rules" rows="3" style="width:100%; padding:0.6rem; border:1px solid #cbd5e1; border-radius:8px; font-family:inherit;">${aiCustomRules}</textarea>
+                </div>
+                <hr style="margin:1.25rem 0; border:none; border-top:1px solid #e2e8f0;">
+                <h4 style="margin-bottom:0.75rem;">⏰ 尖峰忙碌時段自動回覆（優先於 AI，命中時段直接回固定公告）</h4>
+                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap:0.6rem;">
+                    <div class="field">
+                        <label>忙碌時段自動回覆</label>
+                        <select id="set-busy-enabled">
+                            <option value="false" ${!busyEnabled ? 'selected' : ''}>關閉</option>
+                            <option value="true" ${busyEnabled ? 'selected' : ''}>開啟</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>開始時間 (24小時制)</label>
+                        <input id="set-busy-start" type="time" value="${busyStart}">
+                    </div>
+                    <div class="field">
+                        <label>結束時間 (24小時制)</label>
+                        <input id="set-busy-end" type="time" value="${busyEnd}">
+                    </div>
+                </div>
+                <div class="field">
+                    <label>忙碌時段回覆訊息</label>
+                    <textarea id="set-busy-msg" rows="2" style="width:100%; padding:0.6rem; border:1px solid #cbd5e1; border-radius:8px; font-family:inherit;">${busyMsg}</textarea>
                 </div>
                 <hr style="margin:1.25rem 0; border:none; border-top:1px solid #e2e8f0;">
                 <div class="field">
@@ -914,7 +941,11 @@ export function renderAdminPage(settings) {
                 linepay_sandbox: document.getElementById('set-lp-sandbox').value,
                 ai_reply_enabled: document.getElementById('set-ai-enabled').value,
                 ai_keywords: document.getElementById('set-ai-keywords').value.trim(),
-                ai_custom_rules: document.getElementById('set-ai-rules').value.trim()
+                ai_custom_rules: document.getElementById('set-ai-rules').value.trim(),
+                busy_mode_enabled: document.getElementById('set-busy-enabled').value,
+                busy_start_time: document.getElementById('set-busy-start').value,
+                busy_end_time: document.getElementById('set-busy-end').value,
+                busy_reply_message: document.getElementById('set-busy-msg').value.trim()
             };
             const lpSecret = document.getElementById('set-lp-secret').value.trim();
             if (lpSecret && lpSecret !== '******') {

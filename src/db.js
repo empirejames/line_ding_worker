@@ -127,6 +127,10 @@ export async function ensureSchema(db) {
         ['linepay_sandbox', 'true'],
         ['ai_keywords', '菜單,點餐,價格,多少錢,營業,幾點,公休,地址,哪裡,電話,外送,還有嗎,賣完,售完,揪團,集點,抽獎,優惠,查單'],
         ['ai_custom_rules', '只回答營業時間、地址電話、菜單價格、售完狀態、外送範圍與點餐連結；若遇改單、客訴或無法回答的問題，請回傳 [NO_REPLY]。'],
+        ['busy_mode_enabled', 'false'],
+        ['busy_start_time', '11:30'],
+        ['busy_end_time', '12:30'],
+        ['busy_reply_message', '您好！目前正值尖峰忙碌時段，店內人手較忙無法即時看訊息，預計 12:30 後店內有空檔時再為您回覆訊息，感謝您的體諒！'],
         ['is_open', 'true'],
         ['paper_width', '80']
     ];
