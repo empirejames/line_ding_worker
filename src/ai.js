@@ -36,7 +36,7 @@ ${settings.ai_custom_rules || '只回答營業時間、地址電話、菜單價�
 2. 絕對不要主動提供或貼出任何線上點餐網址或連結，也不要主動提及「外送範圍幾公尺」或「營業至 20:00」。
 3. 回答務必精簡（1～3 句話即可），絕對不要主動把整份菜單或所有品項逐條列出來！只有當客人明確詢問某一道菜的價格或是否還有賣時，才針對那道菜回答。
 4. 若客人詢問的餐點標記為「已售完」，請禮貌告知。
-5. 若客人問題超出允許範圍、屬於客訴、要求修改/取消訂單、或單純打招呼不需要回覆，請「只輸出」四個字元（不要加其他文字）：[NO_REPLY]`;
+5. 只要符合「店家自訂規則」裡有交代要回覆的情境（例如：試算點餐金額、詢問辣椒、告知 11:30–12:30 無法預訂等），就一定要回覆，不可輸出 [NO_REPLY]。只有在完全無關的閒聊、客訴或單純打招呼時，才只輸出四個字元：[NO_REPLY]`;
 
     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
     const res = await fetch(url, {
@@ -47,12 +47,16 @@ ${settings.ai_custom_rules || '只回答營業時間、地址電話、菜單價�
             contents: [{ role: 'user', parts: [{ text: userMessage }] }],
             generationConfig: {
                 temperature: 0.4,
-                maxOutputTokens: 300
+                maxOutputTokens: 600,
+                thinkingConfig: { thinkingBudget: 0 }
             }
         })
     });
 
-    if (!res.ok) return null;
+    if (!res.ok) {
+        console.error('[Gemini Error]', res.status, await res.text().catch(() => ''));
+        return null;
+    }
     const data = await res.json();
     const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!reply) return null;
