@@ -230,6 +230,14 @@ export async function deleteMenuItem(db, id) {
     await db.prepare('DELETE FROM menu_items WHERE id = ?').bind(Number(id)).run();
 }
 
+export async function reorderMenuItems(db, orderedIds) {
+    const ids = Array.isArray(orderedIds) ? orderedIds : [];
+    const stmts = ids.map((id, idx) =>
+        db.prepare('UPDATE menu_items SET sort_order = ? WHERE id = ?').bind(idx + 1, Number(id))
+    );
+    if (stmts.length > 0) await db.batch(stmts);
+}
+
 export async function toggleMenuStock(db, id, inStock) {
     await db.prepare('UPDATE menu_items SET in_stock = ? WHERE id = ?').bind(inStock ? 1 : 0, Number(id)).run();
 }

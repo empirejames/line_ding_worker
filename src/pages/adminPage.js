@@ -720,18 +720,21 @@ export function renderAdminPage(settings) {
             const res = await fetch('/api/menu');
             const data = await res.json();
             cachedMenuItems = data.items || [];
-            document.getElementById('menu-list').innerHTML = cachedMenuItems.map(item => {
+            document.getElementById('menu-list').innerHTML = cachedMenuItems.map((item, idx) => {
                 const stockBadge = item.stock_count >= 0
                     ? \`<span class="tag" style="background:#e0f2fe; color:#0369a1;">剩餘 \${item.stock_count} 份</span>\`
                     : '<span class="tag" style="background:#f1f5f9; color:#475569;">不限量</span>';
                 const optText = formatOptionText(item.optionGroups);
                 return \`<div class="card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
                     <div>
+                        <span style="color:var(--muted); font-weight:700; margin-right:0.35rem;">#\${idx + 1}</span>
                         <strong>\${item.name}</strong> <span style="color:var(--muted);">($\${item.price} / \${item.category})</span>
                         \${stockBadge}
                         \${optText ? \`<div style="font-size:0.8rem; color:var(--muted); margin-top:0.25rem;">選項：\${optText}</div>\` : ''}
                     </div>
                     <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+                        <button class="btn btn-outline" \${idx === 0 ? 'disabled' : ''} onclick="moveMenuItem(\${idx}, -1)" title="上移">⬆️</button>
+                        <button class="btn btn-outline" \${idx === cachedMenuItems.length - 1 ? 'disabled' : ''} onclick="moveMenuItem(\${idx}, 1)" title="下移">⬇️</button>
                         <button class="btn btn-outline" onclick="editMenuItem(\${item.id})">✏️ 編輯</button>
                         <button class="btn \${item.in_stock ? 'btn-green' : 'btn-outline'}" onclick="toggleStock(\${item.id}, \${item.in_stock ? 0 : 1})">
                             \${item.in_stock ? '供應中' : '已售完'}
@@ -740,6 +743,20 @@ export function renderAdminPage(settings) {
                     </div>
                 </div>\`;
             }).join('');
+        }
+
+        async function moveMenuItem(idx, delta) {
+            const target = idx + delta;
+            if (target < 0 || target >= cachedMenuItems.length) return;
+            const copy = [...cachedMenuItems];
+            [copy[idx], copy[target]] = [copy[target], copy[idx]];
+            const orderedIds = copy.map(i => i.id);
+            await fetch('/api/menu/reorder', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ orderedIds })
+            });
+            loadMenu();
         }
 
         function editMenuItem(id) {

@@ -6,6 +6,7 @@ import {
     addMenuItem,
     updateMenuItem,
     deleteMenuItem,
+    reorderMenuItems,
     toggleMenuStock,
     createOrder,
     listOrders,
@@ -260,6 +261,14 @@ export default {
                 }
                 const id = await addMenuItem(env.DB, body);
                 return json({ ok: true, id }, 201);
+            }
+
+            if (method === 'POST' && path === '/api/menu/reorder') {
+                const deny = await requireAdmin();
+                if (deny) return deny;
+                const body = await request.json();
+                await reorderMenuItems(env.DB, body.orderedIds);
+                return json({ ok: true });
             }
 
             const menuItemMatch = path.match(/^\/api\/menu\/(\d+)$/);
