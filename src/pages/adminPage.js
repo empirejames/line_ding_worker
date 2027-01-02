@@ -78,6 +78,8 @@ export function renderAdminPage(settings) {
     const linePaySandbox = settings.linepay_sandbox !== 'false';
     const aiReplyEnabled = settings.ai_reply_enabled === 'true';
     const hasGeminiKey = !!settings.gemini_api_key;
+    const aiKeywords = escapeHtml(settings.ai_keywords ?? '菜單,點餐,價格,多少錢,營業,幾點,公休,地址,哪裡,電話,外送,還有嗎,賣完,售完,揪團,集點,抽獎,優惠,查單');
+    const aiCustomRules = escapeHtml(settings.ai_custom_rules ?? '只回答營業時間、地址電話、菜單價格、售完狀態、外送範圍與點餐連結；若遇改單、客訴或無法回答的問題，請回傳 [NO_REPLY]。');
 
     return `<!DOCTYPE html>
 <html lang="zh-TW">
@@ -375,6 +377,14 @@ export function renderAdminPage(settings) {
                         <label>Gemini API Key（填一次即可，已設定會顯示為 ******）</label>
                         <input id="set-gemini-key" type="password" value="${hasGeminiKey ? '******' : ''}" placeholder="貼上 AIza... 開頭的 Gemini API Key">
                     </div>
+                </div>
+                <div class="field">
+                    <label>觸發 AI 回覆的關鍵字（用逗號分隔；沒提到這些字就不回覆，留空代表全句皆回）</label>
+                    <input id="set-ai-keywords" value="${aiKeywords}" placeholder="菜單,點餐,價格,營業,幾點,地址,外送...">
+                </div>
+                <div class="field">
+                    <label>AI 自訂回覆規則與補充說明（可寫店內 Q&A 或限制條件）</label>
+                    <textarea id="set-ai-rules" rows="3" style="width:100%; padding:0.6rem; border:1px solid #cbd5e1; border-radius:8px; font-family:inherit;">${aiCustomRules}</textarea>
                 </div>
                 <hr style="margin:1.25rem 0; border:none; border-top:1px solid #e2e8f0;">
                 <div class="field">
@@ -902,7 +912,9 @@ export function renderAdminPage(settings) {
                 checkin_radius: document.getElementById('set-checkin-radius').value.trim(),
                 linepay_channel_id: document.getElementById('set-lp-id').value.trim(),
                 linepay_sandbox: document.getElementById('set-lp-sandbox').value,
-                ai_reply_enabled: document.getElementById('set-ai-enabled').value
+                ai_reply_enabled: document.getElementById('set-ai-enabled').value,
+                ai_keywords: document.getElementById('set-ai-keywords').value.trim(),
+                ai_custom_rules: document.getElementById('set-ai-rules').value.trim()
             };
             const lpSecret = document.getElementById('set-lp-secret').value.trim();
             if (lpSecret && lpSecret !== '******') {

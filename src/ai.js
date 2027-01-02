@@ -35,10 +35,13 @@ ${promoText}
 - 集點與抽獎：${baseUrl}/points
 - 查詢訂單進度：${baseUrl}/history
 
+【店家自訂規則與補充說明】
+${settings.ai_custom_rules || '只回答營業時間、地址電話、菜單價格、售完狀態、外送範圍與點餐連結。'}
+
 【重要規則】
-1. 只能依據上方真實資料回答，絕對不可自行編造菜色、價格或答應免運/退費。
+1. 只能依據上方真實資料與自訂規則回答，絕對不可自行編造菜色、價格或答應免運/退費。
 2. 若客人詢問的餐點標記為「已售完」，請禮貌告知並推薦其他供應中的餐點。
-3. 若遇到客訴、要求修改/取消已送出的訂單、或資料中找不到答案的問題，請回覆：「已為您通知店長，請稍候由專人為您回覆喔！」`;
+3. 若客人問題超出允許範圍、屬於客訴、要求修改/取消訂單、或單純打招呼不需要回覆，請「只輸出」四個字元（不要加其他文字）：[NO_REPLY]`;
 
     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
     const res = await fetch(url, {
@@ -57,5 +60,8 @@ ${promoText}
     if (!res.ok) return null;
     const data = await res.json();
     const reply = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-    return reply ? reply.trim() : null;
+    if (!reply) return null;
+    const trimmed = reply.trim();
+    if (trimmed.includes('[NO_REPLY]')) return null;
+    return trimmed;
 }

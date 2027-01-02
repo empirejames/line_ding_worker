@@ -424,12 +424,22 @@ export default {
                 const events = body.events || [];
 
                 if (aiEnabled && geminiKey && lineToken && events.length > 0) {
-                    const [menuItems, promos] = await Promise.all([
-                        getMenu(env.DB),
-                        listPromoCodes(env.DB)
-                    ]);
-                    for (const ev of events) {
-                        if (ev.type === 'message' && ev.message?.type === 'text' && ev.replyToken) {
+                    const rawKw = settings.ai_keywords ?? '菜單,點餐,價格,多少錢,營業,幾點,公休,地址,哪裡,電話,外送,還有嗎,賣完,售完,揪團,集點,抽獎,優惠,查單';
+                    const keywords = rawKw.split(/[,，\n]/).map(s => s.trim()).filter(Boolean);
+
+                    const textEvents = events.filter(ev => {
+                        if (ev.type !== 'message' || ev.message?.type !== 'text' || !ev.replyToken) return false;
+                        if (keywords.length === 0) return true; // 若刻意清空關鍵字代表不限關鍵字
+                        const msgText = ev.message.text || '';
+                        return keywords.some(kw => msgText.includes(kw));
+                    });
+
+                    if (textEvents.length > 0) {
+                        const [menuItems, promos] = await Promise.all([
+                            getMenu(env.DB),
+                            listPromoCodes(env.DB)
+                        ]);
+                        for (const ev of textEvents) {
                             const task = (async () => {
                                 const replyText = await askGeminiStoreAssistant({
                                     apiKey: geminiKey,
