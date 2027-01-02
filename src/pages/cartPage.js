@@ -53,7 +53,7 @@ export function renderCartPage(settings) {
                     </div>
 
                     <div id="phone-group" style="display:block; margin-bottom: 0.9rem;">
-                        <label id="phone-label" style="display:block; font-weight:700; margin-bottom:0.35rem;">聯絡電話（選填，滿 $100 可集點＋領抽獎券）</label>
+                        <label id="phone-label" style="display:block; font-weight:700; margin-bottom:0.35rem;">聯絡電話（選填）</label>
                         <input id="cust-phone" type="tel" placeholder="09xxxxxxxx" style="width:100%; padding:0.65rem; border:1px solid #cbd5e1; border-radius:10px;">
                     </div>
 
@@ -174,8 +174,8 @@ export function renderCartPage(settings) {
             document.querySelectorAll('.method-btn').forEach(b => b.classList.remove('active'));
             if (btn) btn.classList.add('active');
             document.getElementById('phone-label').textContent = method === 'delivery'
-                ? '聯絡電話（外送必填，滿 $100 可集點＋抽獎）'
-                : '聯絡電話（選填，滿 $100 可集點＋領抽獎券）';
+                ? '聯絡電話（外送必填）'
+                : '聯絡電話（選填）';
             document.getElementById('address-group').style.display = method === 'delivery' ? 'block' : 'none';
             document.getElementById('table-group').style.display = method === 'dine_in' ? 'block' : 'none';
         }
