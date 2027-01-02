@@ -17,6 +17,7 @@ export async function askGeminiStoreAssistant({ apiKey, userMessage, settings, m
 
 【店家即時資料】
 - 目前狀態：${settings.is_open === 'false' ? '休息中（暫停接單）' : '營業中'}
+- 支援付款方式：${settings.linepay_channel_id ? '現金、LINE Pay' : '現場現金付款'}
 - 地址：${settings.address || ''}
 - 電話：${settings.phone || ''}
 - 公告：${settings.announcement || ''}

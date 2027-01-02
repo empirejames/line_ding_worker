@@ -430,8 +430,8 @@ export default {
                     const textEvents = events.filter(ev => {
                         if (ev.type !== 'message' || ev.message?.type !== 'text' || !ev.replyToken) return false;
                         if (keywords.length === 0) return true; // 若刻意清空關鍵字代表不限關鍵字
-                        const msgText = ev.message.text || '';
-                        return keywords.some(kw => msgText.includes(kw));
+                        const msgText = (ev.message.text || '').toLowerCase();
+                        return keywords.some(kw => msgText.includes(kw.toLowerCase()));
                     });
 
                     if (textEvents.length > 0) {
