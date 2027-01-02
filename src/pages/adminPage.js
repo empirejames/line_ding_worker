@@ -91,6 +91,7 @@ export function renderAdminPage(settings) {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>${storeName} - 接單與設定後台</title>
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.6/Sortable.min.js"></script>
     <style>
         :root { --primary: #06C755; --dark: #0f172a; --muted: #64748b; --bg: #f1f5f9; }
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Microsoft JhengHei", sans-serif; }
@@ -716,21 +717,26 @@ export function renderAdminPage(settings) {
             return groups.map(g => (g.name || '選項') + ':' + (g.choices || []).join(',')).join(' | ');
         }
 
+        let menuSortable = null;
         async function loadMenu() {
             const res = await fetch('/api/menu');
             const data = await res.json();
             cachedMenuItems = data.items || [];
-            document.getElementById('menu-list').innerHTML = cachedMenuItems.map((item, idx) => {
+            const listEl = document.getElementById('menu-list');
+            listEl.innerHTML = cachedMenuItems.map((item, idx) => {
                 const stockBadge = item.stock_count >= 0
                     ? \`<span class="tag" style="background:#e0f2fe; color:#0369a1;">剩餘 \${item.stock_count} 份</span>\`
                     : '<span class="tag" style="background:#f1f5f9; color:#475569;">不限量</span>';
                 const optText = formatOptionText(item.optionGroups);
-                return \`<div class="card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
-                    <div>
-                        <span style="color:var(--muted); font-weight:700; margin-right:0.35rem;">#\${idx + 1}</span>
-                        <strong>\${item.name}</strong> <span style="color:var(--muted);">($\${item.price} / \${item.category})</span>
-                        \${stockBadge}
-                        \${optText ? \`<div style="font-size:0.8rem; color:var(--muted); margin-top:0.25rem;">選項：\${optText}</div>\` : ''}
+                return \`<div class="card menu-sort-item" data-id="\${item.id}" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem;">
+                    <div style="display:flex; align-items:center; gap:0.6rem;">
+                        <span class="drag-handle" title="按住拖曳排序" style="cursor:grab; font-size:1.2rem; color:var(--muted); padding:4px 6px; user-select:none;">☰</span>
+                        <div>
+                            <span class="sort-num" style="color:var(--muted); font-weight:700; margin-right:0.35rem;">#\${idx + 1}</span>
+                            <strong>\${item.name}</strong> <span style="color:var(--muted);">($\${item.price} / \${item.category})</span>
+                            \${stockBadge}
+                            \${optText ? \`<div style="font-size:0.8rem; color:var(--muted); margin-top:0.25rem;">選項：\${optText}</div>\` : ''}
+                        </div>
                     </div>
                     <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
                         <button class="btn btn-outline" \${idx === 0 ? 'disabled' : ''} onclick="moveMenuItem(\${idx}, -1)" title="上移">⬆️</button>
@@ -743,6 +749,28 @@ export function renderAdminPage(settings) {
                     </div>
                 </div>\`;
             }).join('');
+
+            if (menuSortable) { menuSortable.destroy(); menuSortable = null; }
+            if (typeof Sortable !== 'undefined') {
+                menuSortable = Sortable.create(listEl, {
+                    handle: '.drag-handle',
+                    animation: 150,
+                    onEnd: async () => {
+                        const cards = Array.from(listEl.querySelectorAll('.menu-sort-item'));
+                        const orderedIds = cards.map((el, i) => {
+                            const numEl = el.querySelector('.sort-num');
+                            if (numEl) numEl.textContent = '#' + (i + 1);
+                            return Number(el.dataset.id);
+                        });
+                        await fetch('/api/menu/reorder', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ orderedIds })
+                        });
+                        loadMenu();
+                    }
+                });
+            }
         }
 
         async function moveMenuItem(idx, delta) {
