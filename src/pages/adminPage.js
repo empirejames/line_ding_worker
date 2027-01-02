@@ -739,8 +739,6 @@ export function renderAdminPage(settings) {
                         </div>
                     </div>
                     <div style="display:flex; gap:0.4rem; flex-wrap:wrap;">
-                        <button class="btn btn-outline" \${idx === 0 ? 'disabled' : ''} onclick="moveMenuItem(\${idx}, -1)" title="上移">⬆️</button>
-                        <button class="btn btn-outline" \${idx === cachedMenuItems.length - 1 ? 'disabled' : ''} onclick="moveMenuItem(\${idx}, 1)" title="下移">⬇️</button>
                         <button class="btn btn-outline" onclick="editMenuItem(\${item.id})">✏️ 編輯</button>
                         <button class="btn \${item.in_stock ? 'btn-green' : 'btn-outline'}" onclick="toggleStock(\${item.id}, \${item.in_stock ? 0 : 1})">
                             \${item.in_stock ? '供應中' : '已售完'}
