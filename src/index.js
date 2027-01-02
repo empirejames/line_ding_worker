@@ -41,6 +41,7 @@ import { renderPointsPage } from './pages/pointsPage.js';
 import { renderCheckinPage } from './pages/checkinPage.js';
 import { renderHistoryPage } from './pages/historyPage.js';
 import { requestLinePayPayment, confirmLinePayPayment } from './linepay.js';
+import { askGeminiStoreAssistant } from './ai.js';
 import {
     pushLineMessages,
     replyLineMessages,
@@ -221,7 +222,7 @@ export default {
                 const deny = await requireAdmin();
                 if (deny) return deny;
                 const s = await getSettings(env.DB);
-                const safe = { ...s, line_channel_token: s.line_channel_token ? '******' : '', linepay_channel_secret: s.linepay_channel_secret ? '******' : '', admin_password: '******' };
+                const safe = { ...s, line_channel_token: s.line_channel_token ? '******' : '', linepay_channel_secret: s.linepay_channel_secret ? '******' : '', gemini_api_key: s.gemini_api_key ? '******' : '', admin_password: '******' };
                 return json({ ok: true, settings: safe });
             }
 
@@ -235,11 +236,14 @@ export default {
                 if (body.linepay_channel_secret === '******' || body.linepay_channel_secret === '') {
                     delete body.linepay_channel_secret;
                 }
+                if (body.gemini_api_key === '******' || body.gemini_api_key === '') {
+                    delete body.gemini_api_key;
+                }
                 if (body.admin_password === '******' || body.admin_password === '') {
                     delete body.admin_password;
                 }
                 const updated = await updateSettings(env.DB, body);
-                const safe = { ...updated, line_channel_token: updated.line_channel_token ? '******' : '', linepay_channel_secret: updated.linepay_channel_secret ? '******' : '', admin_password: '******' };
+                const safe = { ...updated, line_channel_token: updated.line_channel_token ? '******' : '', linepay_channel_secret: updated.linepay_channel_secret ? '******' : '', gemini_api_key: updated.gemini_api_key ? '******' : '', admin_password: '******' };
                 return json({ ok: true, settings: safe });
             }
 
@@ -410,23 +414,37 @@ export default {
                 return json({ ok: true });
             }
 
-            // LINE Bot Webhook
+            // LINE Bot Webhook（僅在開啟 AI 客服時自動回覆，避免干擾真人客服）
             if (method === 'POST' && path === '/webhook') {
                 const body = await request.json().catch(() => ({}));
                 const settings = await getSettings(env.DB);
                 const lineToken = env.LINE_CHANNEL_ACCESS_TOKEN || settings.line_channel_token;
+                const geminiKey = env.GEMINI_API_KEY || settings.gemini_api_key;
+                const aiEnabled = settings.ai_reply_enabled === 'true';
                 const events = body.events || [];
-                for (const ev of events) {
-                    if (ev.type === 'message' && ev.message?.type === 'text' && lineToken) {
-                        const text = ev.message.text || '';
-                        let replyText = `歡迎光臨 ${settings.store_name || '來點'}！\n👉 立即點餐：${url.origin}/menu\n👥 辦公室揪團：${url.origin}/group\n🎁 集點與抽獎：${url.origin}/points`;
-                        if (text.includes('集點') || text.includes('抽獎')) {
-                            replyText = `🎁 查看您的集點卡與抽獎券：\n${url.origin}/points`;
-                        } else if (text.includes('揪團')) {
-                            replyText = `👥 發起辦公室揪團點餐：\n${url.origin}/group`;
+
+                if (aiEnabled && geminiKey && lineToken && events.length > 0) {
+                    const [menuItems, promos] = await Promise.all([
+                        getMenu(env.DB),
+                        listPromoCodes(env.DB)
+                    ]);
+                    for (const ev of events) {
+                        if (ev.type === 'message' && ev.message?.type === 'text' && ev.replyToken) {
+                            const task = (async () => {
+                                const replyText = await askGeminiStoreAssistant({
+                                    apiKey: geminiKey,
+                                    userMessage: ev.message.text,
+                                    settings,
+                                    menuItems,
+                                    promos,
+                                    baseUrl: url.origin
+                                });
+                                if (replyText) {
+                                    await replyLineMessages(lineToken, ev.replyToken, [{ type: 'text', text: replyText }]);
+                                }
+                            })().catch(() => {});
+                            if (ctx?.waitUntil) ctx.waitUntil(task);
                         }
-                        const task = replyLineMessages(lineToken, ev.replyToken, [{ type: 'text', text: replyText }]).catch(() => {});
-                        if (ctx?.waitUntil) ctx.waitUntil(task);
                     }
                 }
                 return json({ ok: true });

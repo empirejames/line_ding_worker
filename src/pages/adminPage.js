@@ -76,6 +76,8 @@ export function renderAdminPage(settings) {
     const linePayId = escapeHtml(settings.linepay_channel_id || '');
     const hasLinePaySecret = !!settings.linepay_channel_secret;
     const linePaySandbox = settings.linepay_sandbox !== 'false';
+    const aiReplyEnabled = settings.ai_reply_enabled === 'true';
+    const hasGeminiKey = !!settings.gemini_api_key;
 
     return `<!DOCTYPE html>
 <html lang="zh-TW">
@@ -357,6 +359,21 @@ export function renderAdminPage(settings) {
                             <option value="true" ${linePaySandbox ? 'selected' : ''}>Sandbox 測試環境</option>
                             <option value="false" ${!linePaySandbox ? 'selected' : ''}>正式營運環境</option>
                         </select>
+                    </div>
+                </div>
+                <hr style="margin:1.25rem 0; border:none; border-top:1px solid #e2e8f0;">
+                <h4 style="margin-bottom:0.75rem;">🤖 AI 智能客服設定 (Gemini)</h4>
+                <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:0.6rem;">
+                    <div class="field">
+                        <label>AI 自動回覆客人訊息</label>
+                        <select id="set-ai-enabled">
+                            <option value="false" ${!aiReplyEnabled ? 'selected' : ''}>關閉（由真人回覆）</option>
+                            <option value="true" ${aiReplyEnabled ? 'selected' : ''}>開啟（由 Gemini 依菜單與公告自動回覆）</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>Gemini API Key（填一次即可，已設定會顯示為 ******）</label>
+                        <input id="set-gemini-key" type="password" value="${hasGeminiKey ? '******' : ''}" placeholder="貼上 AIza... 開頭的 Gemini API Key">
                     </div>
                 </div>
                 <hr style="margin:1.25rem 0; border:none; border-top:1px solid #e2e8f0;">
@@ -884,11 +901,16 @@ export function renderAdminPage(settings) {
                 delivery_radius: document.getElementById('set-delivery-radius').value.trim(),
                 checkin_radius: document.getElementById('set-checkin-radius').value.trim(),
                 linepay_channel_id: document.getElementById('set-lp-id').value.trim(),
-                linepay_sandbox: document.getElementById('set-lp-sandbox').value
+                linepay_sandbox: document.getElementById('set-lp-sandbox').value,
+                ai_reply_enabled: document.getElementById('set-ai-enabled').value
             };
             const lpSecret = document.getElementById('set-lp-secret').value.trim();
             if (lpSecret && lpSecret !== '******') {
                 payload.linepay_channel_secret = lpSecret;
+            }
+            const geminiKey = document.getElementById('set-gemini-key').value.trim();
+            if (geminiKey && geminiKey !== '******') {
+                payload.gemini_api_key = geminiKey;
             }
             const tokenVal = document.getElementById('set-line-token').value.trim();
             if (tokenVal && tokenVal !== '******') {
